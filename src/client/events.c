@@ -1,0 +1,67 @@
+#include <string.h>
+
+#include "client.h"
+
+static void handle_error_line(const char *line)
+{
+    char **f = g_strsplit(line, " ", 2);
+    const char *reason = f[0] && f[1] ? f[1] : line;
+
+    if (A.me == NULL) {
+        set_login_status(reason, TRUE);
+    } else {
+        char *text = g_strdup_printf("오류 (%s): %s", f[0] ? f[0] : "?", reason);
+        append_log("error", NULL, text);
+        g_free(text);
+    }
+    g_strfreev(f);
+}
+
+static void handle_server_line(char *line)
+{
+    char **f;
+
+    if (g_str_has_prefix(line, "MSG ")) {
+        f = g_strsplit(line + 4, " ", 3);
+        if (g_strv_length(f) == 3 && g_strcmp0(f[0], A.room) == 0)
+            append_log("text", f[1], f[2]);
+        g_strfreev(f);
+    } else if (g_str_has_prefix(line, "INFO ")) {
+        f = g_strsplit(line + 5, " ", 2);
+        if (g_strv_length(f) == 2 && g_strcmp0(f[0], A.room) == 0)
+            append_log("info", NULL, f[1]);
+        g_strfreev(f);
+    } else if (g_str_has_prefix(line, "JOINED ")) {
+        set_room(line + 7);
+    } else if (g_str_has_prefix(line, "OK LOGIN ")) {
+        show_chat_page(line + 9);
+    } else if (g_str_has_prefix(line, "OK REGISTER ")) {
+        char *text = g_strdup_printf("'%s' 가입 완료. 로그인하세요.", line + 12);
+        set_login_status(text, FALSE);
+        g_free(text);
+    } else if (g_str_has_prefix(line, "ERR ")) {
+        handle_error_line(line + 4);
+    }
+}
+
+gboolean handle_event(gpointer data)
+{
+    event_t *ev = data;
+    char *line = ev->line;
+
+    if (A.shutting_down || ev->generation != A.generation || A.fd < 0) {
+        g_free(line);
+        g_free(ev);
+        return G_SOURCE_REMOVE;
+    }
+    if (line[0] != '#') {
+        handle_server_line(line);
+    } else if (g_str_has_prefix(line, "#DISCONNECTED")) {
+        gboolean was_logged_in = A.me != NULL;
+        disconnect();
+        show_login_page(was_logged_in ? "서버와의 연결이 끊어졌습니다." : NULL, TRUE);
+    }
+    g_free(line);
+    g_free(ev);
+    return G_SOURCE_REMOVE;
+}
