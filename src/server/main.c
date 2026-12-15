@@ -50,6 +50,30 @@ static void handle_login(client_t *c, const char *user, const char *password)
     pthread_mutex_unlock(&state_lock);
 }
 
+static void handle_room(client_t *c, const char *cmd, const char *name)
+{
+    pthread_mutex_lock(&state_lock);
+    int room = find_room_locked(name);
+    if (strcmp(cmd, "CREATE") == 0) {
+        if (!valid_name(name))
+            send_to(c, "ERR CREATE room name must be 1-16 letters, digits, _ or -");
+        else if (room >= 0)
+            send_to(c, "ERR CREATE room already exists");
+        else if ((room = create_room_locked(name)) < 0)
+            send_to(c, "ERR CREATE too many rooms");
+        else {
+            send_to(c, "OK CREATE %s", name);
+            log_msg("%s created room %s", c->name, name);
+            move_to_room_locked(c, room);
+        }
+    } else if (room < 0) {
+        send_to(c, "ERR JOIN no such room");
+    } else if (room != c->room) {
+        move_to_room_locked(c, room);
+    }
+    pthread_mutex_unlock(&state_lock);
+}
+
 static bool handle_command(client_t *c, char *line)
 {
     char *args, *cmd = split_arg(line, &args);
@@ -91,6 +115,12 @@ static bool handle_command(client_t *c, char *line)
         pthread_mutex_lock(&state_lock);
         broadcast_users_locked(c->room);
         pthread_mutex_unlock(&state_lock);
+    } else if (strcmp(cmd, "ROOMS") == 0) {
+        pthread_mutex_lock(&state_lock);
+        broadcast_rooms_locked();
+        pthread_mutex_unlock(&state_lock);
+    } else if (strcmp(cmd, "CREATE") == 0 || strcmp(cmd, "JOIN") == 0) {
+        handle_room(c, cmd, args);
     } else {
         send_to(c, "ERR %s unknown command", cmd);
     }
@@ -106,8 +136,10 @@ static void remove_client(client_t *c)
             break;
         }
     }
-    if (c->name[0] != '\0')
+    if (c->name[0] != '\0') {
         leave_room_locked(c);
+        broadcast_rooms_locked();
+    }
     pthread_mutex_unlock(&state_lock);
 }
 

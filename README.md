@@ -12,7 +12,7 @@ make
 
 기본 포트는 9100입니다. 서버는 접속마다 쓰레드 하나를 만들어 줄 단위 명령을 처리합니다.
 사용자는 `data/users.txt`에 비밀번호 해시로 저장됩니다.
-로그인한 사용자는 모두 `lobby` 방에서 대화합니다.
+로그인하면 `lobby` 방에 들어가며 방을 만들거나 다른 방으로 이동할 수 있습니다.
 
 ## 프로토콜
 
@@ -23,7 +23,7 @@ make
 | `REGISTER 이름 비밀번호` | `OK REGISTER 이름` |
 | `LOGIN 이름 비밀번호` | `OK LOGIN 이름`, `JOINED 방` |
 | `MSG 내용` | `MSG 방 보낸이 내용` |
-| `WHO` | `USERS 방 이름 …`, `INFO 방 내용` |
+| `CREATE 방`, `JOIN 방`, `ROOMS`, `WHO` | `ROOMS 방:인원 …`, `USERS 방 이름 …`, `INFO 방 내용` |
 | `QUIT` | `OK QUIT` |
 
 오류는 `ERR 명령 이유` 형식으로 돌려줍니다.
