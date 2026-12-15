@@ -30,8 +30,10 @@ bool valid_name(const char *s);
 
 void rooms_init(void);
 int find_room_locked(const char *name);
+int create_room_locked(const char *name);
 void move_to_room_locked(client_t *c, int room);
 void leave_room_locked(client_t *c);
+void broadcast_rooms_locked(void);
 void broadcast_users_locked(int room);
 
 void users_init(const char *data_dir);
