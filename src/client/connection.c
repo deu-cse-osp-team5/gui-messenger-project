@@ -36,6 +36,15 @@ static gpointer reader_main(gpointer data)
             continue;
         if (n < 0)
             break;
+        if (strncmp(line, "DATA ", 5) == 0) {
+            int id = 0, offset = 0;
+            long size = -1;
+            if (sscanf(line + 5, "%d %ld %n", &id, &size, &offset) < 2 || size < 0 || offset == 0)
+                break;
+            if (!receive_download(gen, &reader, id, size, line + 5 + offset))
+                break;
+            continue;
+        }
         post_event(gen, "%s", line);
     }
     post_event(gen, "#DISCONNECTED");
@@ -44,7 +53,8 @@ static gpointer reader_main(gpointer data)
 
 static gpointer writer_main(gpointer data)
 {
-    (void)data;
+    int gen = GPOINTER_TO_INT(data);
+
     for (;;) {
         job_t *job = g_async_queue_pop(A.jobs);
         gboolean ok = TRUE;
@@ -52,6 +62,8 @@ static gpointer writer_main(gpointer data)
 
         if (kind == JOB_LINE)
             ok = write_all(A.fd, job->text, strlen(job->text)) == 0;
+        else if (kind == JOB_FILE)
+            ok = upload_file(gen, job->text);
         g_free(job->text);
         g_free(job);
         if (kind == JOB_STOP)
@@ -122,6 +134,7 @@ void disconnect(void)
     A.reader = A.writer = NULL;
     g_async_queue_unref(A.jobs);
     A.jobs = NULL;
+    files_reset();
     g_clear_pointer(&A.me, g_free);
     g_clear_pointer(&A.room, g_free);
 }
