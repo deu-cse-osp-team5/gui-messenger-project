@@ -49,6 +49,7 @@ void set_room(const char *room)
     text = g_strdup_printf("# %s", A.room);
     gtk_label_set_text(A.room_title, text);
     g_free(text);
+    clear_files();
     text = g_strdup_printf("── %s 방에 들어왔습니다 ──", A.room);
     append_log("info", NULL, text);
     g_free(text);
@@ -232,6 +233,8 @@ GtkWidget *build_chat_page(void)
     gtk_widget_add_css_class(w, "title-3");
     gtk_box_append(GTK_BOX(main), w);
     gtk_box_append(GTK_BOX(main), build_log_view());
+    gtk_box_append(GTK_BOX(main), section_label("이 방의 파일"));
+    gtk_box_append(GTK_BOX(main), build_files_list());
 
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     w = gtk_entry_new();
@@ -244,6 +247,9 @@ GtkWidget *build_chat_page(void)
     button = gtk_button_new_with_label("보내기");
     gtk_widget_add_css_class(button, "suggested-action");
     g_signal_connect(button, "clicked", G_CALLBACK(on_send_message), NULL);
+    gtk_box_append(GTK_BOX(row), button);
+    button = gtk_button_new_with_label("파일 보내기…");
+    g_signal_connect(button, "clicked", G_CALLBACK(on_send_file), NULL);
     gtk_box_append(GTK_BOX(row), button);
     gtk_box_append(GTK_BOX(main), row);
 

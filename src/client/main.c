@@ -41,9 +41,11 @@ int main(int argc, char *argv[])
     GtkApplication *app = gtk_application_new("kr.ac.deu.osp.Team5Messenger", G_APPLICATION_NON_UNIQUE);
     int status;
 
+    files_init();
     g_signal_connect(app, "activate", G_CALLBACK(activate), conn);
     status = g_application_run(G_APPLICATION(app), 1, argv);
     disconnect();
+    files_cleanup();
     g_object_unref(app);
     return status;
 }
