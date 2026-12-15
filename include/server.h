@@ -8,6 +8,7 @@
 #include "net.h"
 
 #define MAX_ROOMS 32
+#define MAX_FILES 256
 
 typedef struct client {
     int fd;
@@ -39,5 +40,10 @@ void broadcast_users_locked(int room);
 void users_init(const char *data_dir);
 const char *register_user(const char *name, const char *password);
 bool check_password(const char *name, const char *password);
+
+int files_init(const char *data_dir);
+void send_room_files_locked(client_t *c, int room);
+int receive_upload(client_t *c, line_reader_t *r, long size, const char *name);
+void send_download(client_t *c, int id);
 
 #endif
