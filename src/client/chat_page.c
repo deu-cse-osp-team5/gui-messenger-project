@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "client.h"
 
 void append_log(const char *tag, const char *who, const char *text)
@@ -52,6 +54,40 @@ void set_room(const char *room)
     g_free(text);
 }
 
+void update_rooms(char *args)
+{
+    char **items = g_strsplit(args, " ", -1);
+
+    gtk_list_box_remove_all(A.rooms);
+    for (char **it = items; *it != NULL; it++) {
+        char *colon = strrchr(*it, ':');
+        if (colon == NULL)
+            continue;
+        *colon = '\0';
+        char *text = g_strdup_printf("%s  (%s명)", *it, colon + 1);
+        GtkWidget *label = gtk_label_new(text);
+        gtk_label_set_xalign(GTK_LABEL(label), 0);
+        g_object_set_data_full(G_OBJECT(label), "room", g_strdup(*it), g_free);
+        gtk_list_box_append(A.rooms, label);
+        if (g_strcmp0(*it, A.room) == 0)
+            gtk_list_box_select_row(A.rooms, GTK_LIST_BOX_ROW(gtk_widget_get_parent(label)));
+        g_free(text);
+    }
+    g_strfreev(items);
+}
+
+void update_users(char **names)
+{
+    gtk_list_box_remove_all(A.users);
+    for (char **it = names; *it != NULL; it++) {
+        char *text = g_strcmp0(*it, A.me) == 0 ? g_strdup_printf("%s (나)", *it) : g_strdup(*it);
+        GtkWidget *label = gtk_label_new(text);
+        gtk_label_set_xalign(GTK_LABEL(label), 0);
+        gtk_list_box_append(A.users, label);
+        g_free(text);
+    }
+}
+
 static void on_send_message(GtkWidget *widget, gpointer data)
 {
     const char *text = gtk_editable_get_text(A.message);
@@ -63,11 +99,40 @@ static void on_send_message(GtkWidget *widget, gpointer data)
     gtk_editable_set_text(A.message, "");
 }
 
+static void on_create_room(GtkWidget *widget, gpointer data)
+{
+    const char *name = gtk_editable_get_text(A.new_room);
+
+    (void)widget, (void)data;
+    if (name[0] == '\0')
+        return;
+    send_command("CREATE %s", name);
+    gtk_editable_set_text(A.new_room, "");
+}
+
+static void on_room_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data)
+{
+    const char *room = g_object_get_data(G_OBJECT(gtk_list_box_row_get_child(row)), "room");
+
+    (void)box, (void)data;
+    if (room != NULL && g_strcmp0(room, A.room) != 0)
+        send_command("JOIN %s", room);
+}
+
 static void on_logout(GtkWidget *widget, gpointer data)
 {
     (void)widget, (void)data;
     disconnect();
     show_login_page("로그아웃했습니다.", FALSE);
+}
+
+static GtkWidget *section_label(const char *text)
+{
+    GtkWidget *label = gtk_label_new(text);
+
+    gtk_label_set_xalign(GTK_LABEL(label), 0);
+    gtk_widget_add_css_class(label, "heading");
+    return label;
 }
 
 static GtkWidget *scrolled(GtkWidget *child, int min_height)
@@ -86,6 +151,47 @@ static void set_margins(GtkWidget *w, int top, int bottom, int start, int end)
     gtk_widget_set_margin_bottom(w, bottom);
     gtk_widget_set_margin_start(w, start);
     gtk_widget_set_margin_end(w, end);
+}
+
+static GtkWidget *build_side_panel(void)
+{
+    GtkWidget *side = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    GtkWidget *row, *button, *w;
+
+    set_margins(side, 10, 10, 10, 6);
+    gtk_box_append(GTK_BOX(side), section_label("채팅방 (눌러서 이동)"));
+    w = gtk_list_box_new();
+    A.rooms = GTK_LIST_BOX(w);
+    gtk_list_box_set_activate_on_single_click(A.rooms, TRUE);
+    g_signal_connect(w, "row-activated", G_CALLBACK(on_room_activated), NULL);
+    gtk_widget_add_css_class(w, "boxed-list");
+    gtk_box_append(GTK_BOX(side), scrolled(w, 140));
+
+    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    w = gtk_entry_new();
+    A.new_room = GTK_EDITABLE(w);
+    gtk_entry_set_placeholder_text(GTK_ENTRY(w), "새 방 이름");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LABEL, "새 방 이름", -1);
+    gtk_widget_set_hexpand(w, TRUE);
+    g_signal_connect(w, "activate", G_CALLBACK(on_create_room), NULL);
+    button = gtk_button_new_with_label("만들기");
+    g_signal_connect(button, "clicked", G_CALLBACK(on_create_room), NULL);
+    gtk_box_append(GTK_BOX(row), w);
+    gtk_box_append(GTK_BOX(row), button);
+    gtk_box_append(GTK_BOX(side), row);
+
+    gtk_box_append(GTK_BOX(side), section_label("참여자"));
+    w = gtk_list_box_new();
+    A.users = GTK_LIST_BOX(w);
+    gtk_list_box_set_selection_mode(A.users, GTK_SELECTION_NONE);
+    GtkWidget *users_scroll = scrolled(w, 120);
+    gtk_widget_set_vexpand(users_scroll, TRUE);
+    gtk_box_append(GTK_BOX(side), users_scroll);
+
+    button = gtk_button_new_with_label("로그아웃");
+    g_signal_connect(button, "clicked", G_CALLBACK(on_logout), NULL);
+    gtk_box_append(GTK_BOX(side), button);
+    return side;
 }
 
 static GtkWidget *build_log_view(void)
@@ -115,10 +221,11 @@ static GtkWidget *build_log_view(void)
 
 GtkWidget *build_chat_page(void)
 {
+    GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     GtkWidget *main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     GtkWidget *row, *button, *w;
 
-    set_margins(main, 10, 10, 10, 10);
+    set_margins(main, 10, 10, 6, 10);
     w = gtk_label_new("#");
     A.room_title = GTK_LABEL(w);
     gtk_label_set_xalign(A.room_title, 0);
@@ -138,9 +245,12 @@ GtkWidget *build_chat_page(void)
     gtk_widget_add_css_class(button, "suggested-action");
     g_signal_connect(button, "clicked", G_CALLBACK(on_send_message), NULL);
     gtk_box_append(GTK_BOX(row), button);
-    button = gtk_button_new_with_label("로그아웃");
-    g_signal_connect(button, "clicked", G_CALLBACK(on_logout), NULL);
-    gtk_box_append(GTK_BOX(row), button);
     gtk_box_append(GTK_BOX(main), row);
-    return main;
+
+    gtk_paned_set_start_child(GTK_PANED(paned), build_side_panel());
+    gtk_paned_set_end_child(GTK_PANED(paned), main);
+    gtk_paned_set_resize_start_child(GTK_PANED(paned), FALSE);
+    gtk_paned_set_shrink_start_child(GTK_PANED(paned), FALSE);
+    gtk_paned_set_position(GTK_PANED(paned), 230);
+    return paned;
 }
