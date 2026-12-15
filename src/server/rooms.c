@@ -68,6 +68,7 @@ void move_to_room_locked(client_t *c, int room)
     leave_room_locked(c);
     c->room = room;
     send_to(c, "JOINED %s", rooms[room]);
+    send_room_files_locked(c, room);
     broadcast_locked(room, "INFO %s %s joined the room", rooms[room], c->name);
     broadcast_users_locked(room);
     broadcast_rooms_locked();

@@ -74,7 +74,7 @@ static void handle_room(client_t *c, const char *cmd, const char *name)
     pthread_mutex_unlock(&state_lock);
 }
 
-static bool handle_command(client_t *c, char *line)
+static bool handle_command(client_t *c, line_reader_t *r, char *line)
 {
     char *args, *cmd = split_arg(line, &args);
     bool logged_in = c->name[0] != '\0';
@@ -121,6 +121,17 @@ static bool handle_command(client_t *c, char *line)
         pthread_mutex_unlock(&state_lock);
     } else if (strcmp(cmd, "CREATE") == 0 || strcmp(cmd, "JOIN") == 0) {
         handle_room(c, cmd, args);
+    } else if (strcmp(cmd, "SEND") == 0) {
+        char *name, *end;
+        errno = 0;
+        long size = strtol(split_arg(args, &name), &end, 10);
+        if (errno != 0 || *end != '\0' || size < 0 || size > MSG_FILE_MAX) {
+            send_to(c, "ERR SEND file size must be 0-%ld bytes", MSG_FILE_MAX);
+            return false;
+        }
+        return receive_upload(c, r, size, name) == 0;
+    } else if (strcmp(cmd, "GET") == 0) {
+        send_download(c, atoi(args));
     } else {
         send_to(c, "ERR %s unknown command", cmd);
     }
@@ -157,7 +168,7 @@ static void *client_thread(void *arg)
             send_to(c, "ERR LINE too long");
             continue;
         }
-        if (n < 0 || !handle_command(c, line))
+        if (n < 0 || !handle_command(c, &reader, line))
             break;
     }
 
@@ -224,6 +235,10 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
     users_init(data_dir);
+    if (files_init(data_dir) < 0) {
+        fprintf(stderr, "messenger_server: cannot create %s/files: %s\n", data_dir, strerror(errno));
+        return EXIT_FAILURE;
+    }
     rooms_init();
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGPIPE, SIG_IGN);
