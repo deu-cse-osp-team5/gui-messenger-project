@@ -20,7 +20,8 @@ typedef struct {
     GtkStack *stack;
     GtkEditable *host, *port, *user, *password;
     GtkLabel *login_status;
-    GtkEditable *message;
+    GtkListBox *rooms, *users;
+    GtkEditable *new_room, *message;
     GtkLabel *room_title;
     GtkTextView *log_view;
     GtkTextBuffer *log;
@@ -51,5 +52,7 @@ GtkWidget *build_chat_page(void);
 void show_chat_page(const char *me);
 void append_log(const char *tag, const char *who, const char *text);
 void set_room(const char *room);
+void update_rooms(char *args);
+void update_users(char **names);
 
 #endif

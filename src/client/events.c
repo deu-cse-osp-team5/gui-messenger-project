@@ -31,6 +31,13 @@ static void handle_server_line(char *line)
         if (g_strv_length(f) == 2 && g_strcmp0(f[0], A.room) == 0)
             append_log("info", NULL, f[1]);
         g_strfreev(f);
+    } else if (g_str_has_prefix(line, "ROOMS")) {
+        update_rooms(line[5] == ' ' ? line + 6 : line + 5);
+    } else if (g_str_has_prefix(line, "USERS ")) {
+        f = g_strsplit(line + 6, " ", -1);
+        if (f[0] != NULL && g_strcmp0(f[0], A.room) == 0)
+            update_users(f + 1);
+        g_strfreev(f);
     } else if (g_str_has_prefix(line, "JOINED ")) {
         set_room(line + 7);
     } else if (g_str_has_prefix(line, "OK LOGIN ")) {
