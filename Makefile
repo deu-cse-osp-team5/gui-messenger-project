@@ -10,7 +10,7 @@ server_objects := $(patsubst src/%.c,build/%.o,$(wildcard src/server/*.c)) $(com
 all: messenger_server
 
 messenger_server: $(server_objects)
-	$(CC) $(LDFLAGS) -pthread $^ -o $@
+	$(CC) $(LDFLAGS) -pthread $^ -lcrypt -o $@
 
 build/common/%.o: src/common/%.c include/net.h
 	@mkdir -p $(@D)

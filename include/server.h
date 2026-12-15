@@ -34,4 +34,8 @@ void move_to_room_locked(client_t *c, int room);
 void leave_room_locked(client_t *c);
 void broadcast_users_locked(int room);
 
+void users_init(const char *data_dir);
+const char *register_user(const char *name, const char *password);
+bool check_password(const char *name, const char *password);
+
 #endif

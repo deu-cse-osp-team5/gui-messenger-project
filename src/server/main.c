@@ -1,10 +1,12 @@
 #include <arpa/inet.h>
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -26,12 +28,12 @@ static char *split_arg(char *s, char **rest)
     return s;
 }
 
-static void handle_login(client_t *c, const char *user)
+static void handle_login(client_t *c, const char *user, const char *password)
 {
     bool online = false;
 
-    if (!valid_name(user)) {
-        send_to(c, "ERR LOGIN user name must be 1-16 letters, digits, _ or -");
+    if (!valid_name(user) || !check_password(user, password)) {
+        send_to(c, "ERR LOGIN wrong user name or password");
         return;
     }
     pthread_mutex_lock(&state_lock);
@@ -57,11 +59,21 @@ static bool handle_command(client_t *c, char *line)
         send_to(c, "OK QUIT");
         return false;
     }
-    if (strcmp(cmd, "LOGIN") == 0) {
-        if (logged_in)
-            send_to(c, "ERR LOGIN already logged in");
-        else
-            handle_login(c, args);
+    if (strcmp(cmd, "REGISTER") == 0 || strcmp(cmd, "LOGIN") == 0) {
+        char *password, *user = split_arg(args, &password);
+        if (logged_in) {
+            send_to(c, "ERR %s already logged in", cmd);
+        } else if (strcmp(cmd, "LOGIN") == 0) {
+            handle_login(c, user, password);
+        } else {
+            const char *error = register_user(user, password);
+            if (error != NULL) {
+                send_to(c, "ERR REGISTER %s", error);
+            } else {
+                send_to(c, "OK REGISTER %s", user);
+                log_msg("registered user %s from %s", user, c->addr);
+            }
+        }
         return true;
     }
     if (!logged_in) {
@@ -172,8 +184,14 @@ static void accept_loop(int listen_fd)
 int main(int argc, char *argv[])
 {
     unsigned short port = (unsigned short)atoi(argc > 1 ? argv[1] : MSG_DEFAULT_PORT);
+    const char *data_dir = argc > 2 ? argv[2] : "data";
     int listen_fd;
 
+    if (mkdir(data_dir, 0700) < 0 && errno != EEXIST) {
+        fprintf(stderr, "messenger_server: cannot create %s: %s\n", data_dir, strerror(errno));
+        return EXIT_FAILURE;
+    }
+    users_init(data_dir);
     rooms_init();
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGPIPE, SIG_IGN);
@@ -182,7 +200,7 @@ int main(int argc, char *argv[])
         perror("tcp_listen");
         return EXIT_FAILURE;
     }
-    log_msg("messenger server listening on port %u", port);
+    log_msg("messenger server listening on port %u, data in %s/", port, data_dir);
     accept_loop(listen_fd);
     return EXIT_SUCCESS;
 }
